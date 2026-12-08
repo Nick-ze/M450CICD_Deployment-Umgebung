@@ -1,0 +1,44 @@
+name: Backend CI
+
+on:
+  push:                 # jeder Push startet die Pipeline
+  workflow_dispatch:    # manueller Start
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: recipe-planner-backend
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: mvn --batch-mode --no-transfer-progress compile
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: mvn --batch-mode --no-transfer-progress verify
+      - uses: actions/upload-artifact@v7
+        if: always()    # Report auch bei fehlgeschlagenen Tests
+        with:
+          name: test-report-${{ github.run_number }}
+          path: |
+            recipe-planner-backend/target/site
+            recipe-planner-backend/target/reports
+            recipe-planner-backend/target/surefire-reports
