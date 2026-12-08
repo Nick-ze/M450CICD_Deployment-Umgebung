@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
 
+env:                    # Variablen (GitLab: variables)
+  MAVEN_CLI_OPTS: "--batch-mode --no-transfer-progress"
+
 defaults:
   run:
     working-directory: recipe-planner-backend
@@ -21,7 +24,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - run: mvn --batch-mode --no-transfer-progress compile
+      - run: mvn $MAVEN_CLI_OPTS compile
 
   test:
     needs: build
@@ -33,7 +36,7 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - run: mvn --batch-mode --no-transfer-progress verify
+      - run: mvn $MAVEN_CLI_OPTS verify
       - uses: actions/upload-artifact@v7
         if: always()    # Report auch bei fehlgeschlagenen Tests
         with:
@@ -42,3 +45,31 @@ jobs:
             recipe-planner-backend/target/site
             recipe-planner-backend/target/reports
             recipe-planner-backend/target/surefire-reports
+      - name: Website mit den Reports zusammenstellen
+        run: |
+          mkdir -p public
+          cp -r target/site/jacoco public/coverage
+          if [ -d target/reports ]; then cp -r target/reports/. public/; fi
+          if [ -d target/site ]; then cp -r target/site/. public/; fi
+          report=$(find public -name 'surefire*.html' | head -n 1)
+          echo '<h1>Reports</h1>' > public/index.html
+          echo "<p><a href=\"${report#public/}\">Testresultate</a></p>" >> public/index.html
+          echo '<p><a href="coverage/index.html">Code Coverage</a></p>' >> public/index.html
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: recipe-planner-backend/public
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
